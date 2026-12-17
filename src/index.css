@@ -1,0 +1,34 @@
+@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@500;600&display=swap');
+
+:root {
+  font-family: 'Geist', sans-serif;
+  color-scheme: dark;
+  color: #e9ede9;
+  background: #0b0d0c;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  --bg: #0b0d0c;
+  --surface: #111412;
+  --surface-raised: #161916;
+  --text: #edf1ed;
+  --text-soft: #a6ada7;
+  --text-muted: #747b76;
+  --border: rgba(238, 244, 238, 0.09);
+  --accent: #5de08c;
+  --accent-strong: #74e99d;
+  --accent-soft: rgba(93, 224, 140, 0.12);
+  --negative: #e6a27d;
+  --neutral: #91a1a4;
+  --positive: #69d69a;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; min-width: 320px; min-height: 100%; }
+body { overflow-x: hidden; }
+button, input, select, textarea { font: inherit; }
+button { cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+::selection { background: var(--accent-soft); color: var(--text); }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-thumb { background: rgba(150,160,153,.24); border-radius: 99px; }

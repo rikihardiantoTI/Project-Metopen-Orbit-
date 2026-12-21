@@ -30,6 +30,20 @@ if not exist cloudflared.exe (
 
 
 
+REM --- AI chat: pasang Ollama + model sekali, pengunjung tinggal pakai ---
+where ollama >nul 2>nul
+if errorlevel 1 (
+  echo Memasang Ollama untuk AI chat...
+  powershell -NoProfile -Command "Invoke-WebRequest -Uri 'https://ollama.com/download/OllamaSetup.exe' -OutFile 'OllamaSetup.exe'"
+  start /wait OllamaSetup.exe /SILENT
+)
+ollama list | findstr /i "qwen3.5" >nul
+if errorlevel 1 (
+  echo Mengunduh model AI qwen3.5:4b, sekitar 3,3 GB, sekali saja...
+  ollama pull qwen3.5:4b
+)
+set "OLLAMA_MODEL=qwen3.5:4b"
+
 echo Menyalakan Orbit di port 8000...
 
 start "Orbit Backend" cmd /k "set "ORBIT_PASSWORD=%ORBIT_PASSWORD%" && python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000"

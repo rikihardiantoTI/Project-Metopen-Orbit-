@@ -1,0 +1,18 @@
+services:
+  orbit:
+    build: .
+    container_name: orbit
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      ORBIT_PASSWORD: ${ORBIT_PASSWORD:?Isi ORBIT_PASSWORD di file .env}
+      SENTIMENT_MODEL: DarrenC08/indobert-smsa-sentiment
+      ORBIT_DB_PATH: /data/orbit.db
+      OLLAMA_HOST: http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - orbit-data:/data
+volumes:
+  orbit-data:

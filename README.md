@@ -13,7 +13,7 @@ Gunakan Node.js yang kompatibel dengan Vite 8 dan Python **3.11**. Jalankan peri
 ```powershell
 npm install
 py -3.11 -m venv .venv-orbit
-.venv-orbit\Scripts\Activate.ps1
+.\.venv-orbit\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.5"
 python -m pip install -r backend\requirements.txt
@@ -21,13 +21,21 @@ python -m backend.download_model
 npm run dev:all
 ```
 
+Cara paling gampang di Windows: letakkan `JALANKAN-ORBIT.bat` di root proyek lalu klik dua kali. Launcher itu memakai Python utama bila dependensinya sudah lengkap, atau membuat `.venv-orbit` dan memasang dependensi yang kurang bila belum, lalu menyalakan backend dan frontend di jendela terpisah tanpa perlu mengaktifkan venv. Perintah manual di atas tetap berlaku sebagai alternatif; perhatikan aktivasi venv di PowerShell wajib diawali `.\`.
+
 PyTorch dipasang dari index CPU-only supaya unduhannya jauh lebih kecil daripada build CUDA bawaan, dan model IndoBERT memang berjalan di CPU. Jika unduhan model gagal di jalur Xet Hugging Face, jalankan `$env:HF_HUB_DISABLE_XET = "1"` lalu ulangi `python -m backend.download_model`. Setelah backend menyala, buka `http://127.0.0.1:8000/api/model/info` dan pastikan `loaded: true` sebelum memakai fitur prediksi.
 
 Unduhan model sekitar 498 MB dan cukup dilakukan sekali per komputer. Bobot disimpan di cache Hugging Face pengguna, bukan di repository. Perintah yang sama dapat dijalankan kapan saja untuk melanjutkan unduhan yang terputus. Setelah cache lengkap, startup berikutnya memuat model dari cache tanpa mengunduh ulang.
 
 Frontend tersedia di `http://127.0.0.1:5173`, backend di `http://127.0.0.1:8000`, dan dokumentasi interaktif FastAPI di `http://127.0.0.1:8000/docs`. Backend membuat basis data SQLite di `backend/orbit.db`.
 
-Chat dapat berjalan dalam mode offline tanpa konfigurasi tambahan. Untuk mengaktifkan provider LLM, salin `.env.example` menjadi `.env`, lalu atur `LLM_PROVIDER` (`openai` atau `anthropic`) dan API key provider tersebut. Kunci disimpan di backend dan tidak dikirim ke browser.
+Chat Orbit AI bisa memakai model bahasa sungguhan. Cara gratis tanpa API key: install [Ollama](https://ollama.com), lalu unduh modelnya sekali:
+
+```powershell
+ollama pull qwen2.5:3b
+```
+
+Selama Ollama berjalan, backend otomatis mendeteksinya dan chat menjawab dengan AI lokal berbasis konteks data ulasan, lengkap dengan riwayat percakapan. Alternatif cloud: salin `.env.example` menjadi `.env`, atur `LLM_PROVIDER` (`openai` atau `anthropic`) dan API key provider tersebut; `OPENAI_BASE_URL` dapat diisi endpoint kompatibel OpenAI seperti Groq. Kunci disimpan di backend dan tidak dikirim ke browser. Tanpa Ollama maupun API key, chat jatuh ke mode offline berbasis ringkasan database.
 
 ## Model sentimen
 
@@ -95,7 +103,7 @@ Skrip melakukan split stratifikasi 80/20, sehingga data perlu cukup untuk setiap
 - Analisis bergantung pada checkpoint yang kompatibel dan siap dimuat. Hasil sentimen/topik adalah estimasi model, bukan penilaian pasti.
 - Sinkronisasi memakai scraper tidak resmi dan dapat gagal karena pembatasan atau perubahan pada sumber.
 - Evaluasi hanya dapat dihitung jika cukup ulasan memiliki label acuan yang valid; hasilnya memakai holdout dan tidak menggantikan evaluasi pada dataset representatif.
-- Tanpa API key/provider LLM, chat memberikan respons offline berbasis ringkasan database, bukan jawaban dari model bahasa eksternal.
+- Tanpa Ollama yang berjalan maupun API key/provider LLM, chat memberikan respons offline berbasis ringkasan database, bukan jawaban dari model bahasa.
 - Sinkronisasi terjadwal hanya berjalan selama proses backend aktif; jadwal tidak dijalankan ketika server berhenti.
 
 ## Pengujian

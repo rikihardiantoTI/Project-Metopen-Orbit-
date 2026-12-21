@@ -1,7 +1,10 @@
+import os
+
 from sqlalchemy import create_engine, inspect
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-engine = create_engine("sqlite:///./backend/orbit.db", connect_args={"check_same_thread": False})
+_db_path = os.getenv("ORBIT_DB_PATH", "./backend/orbit.db")
+engine = create_engine(f"sqlite:///{_db_path}", connect_args={"check_same_thread": False})
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 Base = declarative_base()
 

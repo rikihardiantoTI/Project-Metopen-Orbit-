@@ -678,7 +678,7 @@ def chat_stream(payload: dict, db: Session = Depends(get_db)):
                     with httpx.Client(trust_env=False) as client, client.stream(
                         "POST",
                         ollama_host + "/api/chat",
-                        json={"model": ollama_model, "messages": messages, "stream": True},
+                        json={"model": ollama_model, "messages": messages, "stream": True, "think": False},
                         timeout=httpx.Timeout(10.0, read=180.0),
                     ) as response:
                         response.raise_for_status()

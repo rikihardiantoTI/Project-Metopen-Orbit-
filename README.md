@@ -2,16 +2,26 @@
 
 Orbit adalah aplikasi analisis ulasan berbahasa Indonesia dengan antarmuka React/Vite, API FastAPI, dan penyimpanan SQLite. Fitur yang tersedia meliputi ringkasan sentimen dan tren, pencarian/filter ulasan, prediksi teks, impor berkas, sinkronisasi Google Play, evaluasi model dari data berlabel, pengaturan taksonomi topik, serta percakapan analisis berbasis konteks ulasan.
 
+![Landing Orbit](docs/preview/landing-1440.png)
+
+![Dashboard Orbit](docs/preview/dashboard-1440.png)
+
 ## Menjalankan aplikasi
 
-Gunakan Node.js yang kompatibel dengan Vite 8 dan Python **3.11**. Jalankan tiga perintah berikut dari direktori root proyek:
+Gunakan Node.js yang kompatibel dengan Vite 8 dan Python **3.11**. Jalankan perintah berikut dari direktori root proyek di PowerShell:
 
 ```powershell
 npm install
-py -3.11 -m pip install -r backend/requirements.txt
-py -3.11 -m backend.download_model
+py -3.11 -m venv .venv-orbit
+.venv-orbit\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.5"
+python -m pip install -r backend\requirements.txt
+python -m backend.download_model
 npm run dev:all
 ```
+
+PyTorch dipasang dari index CPU-only supaya unduhannya jauh lebih kecil daripada build CUDA bawaan, dan model IndoBERT memang berjalan di CPU. Jika unduhan model gagal di jalur Xet Hugging Face, jalankan `$env:HF_HUB_DISABLE_XET = "1"` lalu ulangi `python -m backend.download_model`. Setelah backend menyala, buka `http://127.0.0.1:8000/api/model/info` dan pastikan `loaded: true` sebelum memakai fitur prediksi.
 
 Unduhan model sekitar 498 MB dan cukup dilakukan sekali per komputer. Bobot disimpan di cache Hugging Face pengguna, bukan di repository. Perintah yang sama dapat dijalankan kapan saja untuk melanjutkan unduhan yang terputus. Setelah cache lengkap, startup berikutnya memuat model dari cache tanpa mengunduh ulang.
 

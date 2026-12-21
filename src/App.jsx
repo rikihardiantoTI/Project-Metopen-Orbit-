@@ -1,11 +1,16 @@
-import { useEffect, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { useEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion, useSpring, useTransform } from 'framer-motion'
 import {
   ArrowLeft, ArrowUpRight, BarChart3, Bot, ChevronDown, CircleHelp,
-  Copy, Download, FileUp, Filter, LayoutDashboard, Menu, RefreshCw, Search, Settings,
+  Copy, FileUp, Filter, LayoutDashboard, Menu, RefreshCw, Search, Settings,
   Upload, X,
 } from 'lucide-react'
 import { api } from './lib/api'
+import CommandPalette from './components/CommandPalette'
+import DonutChart from './components/DonutChart'
+import OrbitRings from './components/OrbitRings'
+import { DashboardSkeleton } from './components/Skeleton'
+import SpotlightPanel from './components/SpotlightPanel'
 import './App.css'
 
 const navItems = [
@@ -28,7 +33,7 @@ function CountUp({ value, decimals = 0 }) {
     let frame
     const start = performance.now()
     const tick = (now) => {
-      const progress = Math.min((now - start) / 900, 1)
+      const progress = Math.min((now - start) / 400, 1)
       setShown(value * (1 - Math.pow(1 - progress, 3)))
       if (progress < 1) frame = requestAnimationFrame(tick)
     }
@@ -107,7 +112,7 @@ function TrendChart({ data = [] }) {
           const last = points[points.length - 1]
           return <g key={key}>
             {points.length > 1 && <path d={`${path(key)} L${last.x},145 L${first.x},145 Z`} fill={`url(#area-${key})`} />}
-            <motion.path d={path(key)} fill="none" stroke={colors[key]} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: .8, ease: 'easeOut' }} />
+            <motion.path d={path(key)} fill="none" stroke={colors[key]} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: .4, ease: 'easeOut' }} />
             {points.map(({ x, y, item }) => <circle key={item.date} cx={x} cy={y} r="3" fill={colors[key]} className="trend-point"><title>{`${item.date}: ${item[key]}% (${item.count} ulasan)`}</title></circle>)}
           </g>
         })}
@@ -119,50 +124,95 @@ function TrendChart({ data = [] }) {
 }
 
 function Landing({ onStart }) {
-  const [position, setPosition] = useState({ x: 0, y: 0 })
+  const reduced = useReducedMotion()
+  const [summary, setSummary] = useState(null)
+  const [modelInfo, setModelInfo] = useState(null)
+  const [apiState, setApiState] = useState('loading')
+  const tiltX = useSpring(0, { stiffness: 120, damping: 18 })
+  const tiltY = useSpring(0, { stiffness: 120, damping: 18 })
+  const rotateX = useTransform(tiltY, [-1, 1], [4, -4])
+  const rotateY = useTransform(tiltX, [-1, 1], [-5, 5])
+
+  useEffect(() => {
+    let active = true
+    Promise.allSettled([api.summary(), api.model()]).then(([summaryResult, modelResult]) => {
+      if (!active) return
+      if (summaryResult.status === 'fulfilled') setSummary(summaryResult.value)
+      if (modelResult.status === 'fulfilled') setModelInfo(modelResult.value)
+      setApiState(summaryResult.status === 'fulfilled' || modelResult.status === 'fulfilled' ? 'ready' : 'offline')
+    })
+    return () => { active = false }
+  }, [])
+
+  const positifPct = summary?.total ? Math.round(summary.counts.positif / summary.total * 100) : null
+  const trend = summary?.trend || []
+  const sparkPath = trend.length > 1
+    ? trend.map((item, i) => `${i ? 'L' : 'M'}${(i / (trend.length - 1)) * 420},${100 - Number(item.positif || 0)}`).join(' ')
+    : null
+  const stagger = { hidden: {}, show: { transition: { staggerChildren: reduced ? 0 : 0.07 } } }
+  const rise = reduced
+    ? { hidden: { opacity: 0 }, show: { opacity: 1, transition: { duration: 0.15 } } }
+    : { hidden: { opacity: 0, y: 18 }, show: { opacity: 1, y: 0, transition: { duration: 0.4, ease: [0.22, 1, 0.36, 1] } } }
+
   return (
-    <main className="landing" onMouseMove={(e) => setPosition({ x: e.clientX / 80, y: e.clientY / 80 })}>
+    <main
+      className="landing"
+      onMouseMove={reduced ? undefined : (e) => {
+        tiltX.set((e.clientX / window.innerWidth) * 2 - 1)
+        tiltY.set((e.clientY / window.innerHeight) * 2 - 1)
+      }}
+    >
+      <OrbitRings />
       <nav className="landing-nav">
         <div className="brand"><span className="brand-mark"><span /></span><strong>Orbit</strong></div>
-        <button className="nav-link" onClick={onStart}>Masuk dasbor <ArrowUpRight size={15} /></button>
+        <div className="landing-nav-right">
+          <span className={`live-chip ${modelInfo?.loaded ? 'is-live' : ''}`}><i />{apiState === 'loading' ? 'Menghubungkan API…' : modelInfo?.loaded ? 'IndoBERT aktif' : apiState === 'offline' ? 'Backend belum terhubung' : 'Model menyiapkan diri'}</span>
+          <button className="nav-link" onClick={onStart}>Masuk dasbor <ArrowUpRight size={15} /></button>
+        </div>
       </nav>
       <section className="hero-grid">
-        <motion.div className="hero-copy" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .5 }}>
-          <div className="eyebrow"><span /> Analitik keputusan</div>
-          <h1>Ubah sinyal menjadi <em>keputusan.</em></h1>
-          <p>Bedah sentimen pelanggan, temukan pola, dan dapatkan langkah berikutnya dalam satu ruang kerja yang jernih.</p>
-          <div className="hero-actions">
-            <button className="primary-btn" onClick={onStart}>Mulai Analisis <ArrowUpRight size={17} /></button>
-            <button className="text-btn"><CircleHelp size={16} /> Lihat cara kerja</button>
-          </div>
-          <div className="trust-row"><span className="stars">ORBIT</span><span>Analisis yang berangkat dari data, bukan asumsi.</span></div>
+        <motion.div className="hero-copy" variants={stagger} initial="hidden" animate="show">
+          <motion.div className="eyebrow" variants={rise}><span /> Analitik sentimen IndoBERT</motion.div>
+          <motion.h1 variants={rise}>Ubah sinyal menjadi <em>keputusan.</em></motion.h1>
+          <motion.p variants={rise}>Bedah sentimen pelanggan, temukan pola, dan dapatkan langkah berikutnya dalam satu ruang kerja yang jernih.</motion.p>
+          <motion.div className="hero-actions" variants={rise}>
+            <button className="primary-btn shine" onClick={onStart}>Mulai Analisis <ArrowUpRight size={17} /></button>
+            <button className="text-btn" onClick={onStart}><CircleHelp size={16} /> Lihat cara kerja</button>
+          </motion.div>
+          <motion.div className="trust-row" variants={rise}><span className="stars">ORBIT</span><span>{summary?.total ? `${summary.total.toLocaleString('id-ID')} ulasan nyata sudah dianalisis.` : 'Analisis yang berangkat dari data, bukan asumsi.'}</span></motion.div>
         </motion.div>
 
-        <motion.div className="hero-preview" style={{ transform: `rotateX(${position.y * -.12}deg) rotateY(${position.x * .12}deg)` }} initial={{ opacity: 0, y: 30, rotateX: 8 }} animate={{ opacity: 1, y: 0, rotateX: 0 }} transition={{ duration: .8, ease: [0.22, 1, 0.36, 1] }}>
-          <div className="preview-bar"><div className="mini-brand">O</div><div className="preview-search"><Search size={12} /> Cari insight</div><div className="preview-avatar">DA</div></div>
+        <motion.div
+          className="hero-preview"
+          style={reduced ? undefined : { rotateX, rotateY, transformPerspective: 1100 }}
+          initial={{ opacity: 0, y: reduced ? 0 : 28 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <div className="preview-bar"><div className="mini-brand">O</div><div className="preview-search"><Search size={12} /> Cari insight <kbd>Ctrl K</kbd></div><div className="preview-avatar">DA</div></div>
           <div className="preview-body">
             <aside><span className="preview-side active" /><span className="preview-side" /><span className="preview-side" /></aside>
             <div className="preview-content">
-              <div className="preview-heading"><div><small>PRATINJAU ANTARMUKA</small><b>Ringkasan analitik</b></div><span>Data aktual⌄</span></div>
-              <div className="preview-kpis"><div><small>Skor sentimen</small><strong>—</strong><em>berbasis ulasan</em></div><div><small>Ulasan dianalisis</small><strong>—</strong><em>langsung dari sumber</em></div></div>
-              <div className="preview-chart"><svg viewBox="0 0 420 110"><path d="M0 92 C55 82 65 96 110 72 S170 84 210 48 S285 58 325 30 S375 40 420 12" /></svg></div>
+              <div className="preview-heading"><div><small>{apiState === 'offline' ? 'BACKEND BELUM TERHUBUNG' : 'DATA LANGSUNG DARI API'}</small><b>Ringkasan analitik</b></div><span>{modelInfo?.loaded ? modelInfo.name : 'IndoBERT'}⌄</span></div>
+              <div className="preview-kpis">
+                <div><small>PROPORSI POSITIF</small><strong>{positifPct === null ? '—' : <><CountUp value={positifPct} />%</>}</strong><em>{summary?.total ? `${summary.counts.positif} ulasan positif` : 'menunggu data'}</em></div>
+                <div><small>ULASAN DIANALISIS</small><strong>{summary ? <CountUp value={summary.total} /> : '—'}</strong><em>{apiState === 'offline' ? 'jalankan backend untuk data nyata' : 'langsung dari sumber'}</em></div>
+              </div>
+              <div className="preview-chart">
+                {sparkPath ? (
+                  <svg viewBox="0 0 420 110" preserveAspectRatio="none" aria-label="Tren proporsi positif dari API">
+                    <motion.path d={sparkPath} initial={{ pathLength: reduced ? 1 : 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.4, ease: 'easeOut' }} />
+                  </svg>
+                ) : (
+                  <div className="preview-empty">{apiState === 'loading' ? 'Memuat tren dari API…' : apiState === 'offline' ? 'Tren akan hidup begitu backend menyala.' : 'Belum ada tren — sinkronkan ulasan pertama.'}</div>
+                )}
+              </div>
+              {summary?.insight && <div className="preview-insight"><span>INSIGHT PRIORITAS</span><strong>{summary.insight.name}</strong><small>skor {summary.insight.priorityScore}</small></div>}
             </div>
           </div>
         </motion.div>
       </section>
     </main>
-  )
-}
-
-function CommandPalette({ open, onClose, onAction }) {
-  if (!open) return null
-  return (
-    <motion.div className="palette-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={onClose}>
-      <motion.div className="command-palette" initial={{ opacity: 0, y: -12, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} onMouseDown={e => e.stopPropagation()}>
-        <div className="palette-input"><Search size={18} /><input autoFocus placeholder="Cari halaman atau perintah…" /><button onClick={onClose}>ESC</button></div>
-        <div className="palette-list"><small>NAVIGASI</small>{navItems.map(({ label, icon: Icon }) => <button key={label} onClick={() => onAction(label)}><Icon size={16} /> {label}</button>)}<small>AKSI</small><button onClick={() => onAction('sinkron') }><RefreshCw size={16} /> Sinkron Play Store</button><button onClick={() => onAction('export')}><Download size={16} /> Ekspor ulasan CSV</button><button onClick={() => onAction('chat')}><Bot size={16} /> Buka Orbit AI</button></div>
-      </motion.div>
-    </motion.div>
   )
 }
 
@@ -205,6 +255,8 @@ function Dashboard({ onBack }) {
   const [syncRating, setSyncRating] = useState('')
   const [settingsSaved, setSettingsSaved] = useState(false)
   const modelStatus = modelInfo?.status
+  const chatBodyRef = useRef(null)
+  useEffect(() => { chatBodyRef.current?.scrollTo({ top: chatBodyRef.current.scrollHeight, behavior: 'smooth' }) }, [chatMessages, chatBusy])
 
   useEffect(() => {
     Promise.all([api.summary(), api.model(), api.settings()])
@@ -437,7 +489,7 @@ function Dashboard({ onBack }) {
           </div>
         </header>
 
-        <div className="dashboard-scroll">
+        <div className="dashboard-scroll"><AnimatePresence mode="wait"><motion.div key={activePage} className="page-shell" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}>
           {error && <div className="model-error"><strong>Koneksi bermasalah</strong><span>{error}</span></div>}
           {modelError && <div className="model-error"><strong>Model IndoBERT tidak tersedia</strong><span>{modelError}</span></div>}
             {pageError && <div className="model-error"><strong>Ada kendala</strong><span>{pageError}</span></div>}
@@ -473,45 +525,46 @@ function Dashboard({ onBack }) {
 
           {activePage === 'Bantuan' && <section className="data-page"><div className="page-heading"><div><p>PANDUAN ORBIT</p><h1>Bantuan</h1></div></div><article className="panel settings-panel"><h2>Mulai dari data</h2><p>Sinkronkan ulasan Play Store atau unggah CSV. Setelah analisis selesai, ringkasan, topik, dan probabilitas sentimen akan dihitung dari ulasan tersimpan.</p><p>Gunakan <kbd>Ctrl</kbd> + <kbd>K</kbd> untuk membuka navigasi cepat. Model sentimen: IndoBERT 3 kelas.</p></article></section>}
 
-          {activePage === 'Ringkasan' && <>
+          {activePage === 'Ringkasan' && (loading ? <DashboardSkeleton /> : <>
           <section className="bento-grid">
-            <motion.article className="panel kpi-panel" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
+            <SpotlightPanel className="kpi-panel" delay={0}>
               <div className="panel-label">PROPORSI POSITIF <span className="positive">{summary?.total || 0} ULASAN</span></div>
               <div className="kpi-value"><CountUp value={summary?.total ? Math.round((summary.counts.positif / summary.total) * 100) : 0} /><small>/100</small></div>
               <div className="meter"><motion.span initial={{ width: 0 }} animate={{ width: `${summary?.total ? Math.round((summary.counts.positif / summary.total) * 100) : 0}%` }} transition={{ duration: 1 }} /></div>
               <p className="kpi-note">Ulasan dengan sentimen positif</p>
-            </motion.article>
+            </SpotlightPanel>
 
-            <motion.article className="panel responses-panel" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .07 }}>
+            <SpotlightPanel className="responses-panel" delay={.05} transition={{ delay: .07 }}>
               <div className="panel-label">RESPON DIANALISIS</div>
               <div className="kpi-value"><CountUp value={summary?.total || 0} /></div>
-              <div className="donut-row"><div className="donut"><span>{summary?.total ? Math.round(summary.counts.positif / summary.total * 100) : 0}<small>%</small></span></div><div className="legend"><p><i className="pos" /> Positif <strong>{summary?.total ? Math.round(summary.counts.positif / summary.total * 100) : 0}%</strong></p><p><i className="neu" /> Netral <strong>{summary?.total ? Math.round(summary.counts.netral / summary.total * 100) : 0}%</strong></p><p><i className="neg" /> Negatif <strong>{summary?.total ? Math.round(summary.counts.negatif / summary.total * 100) : 0}%</strong></p></div></div>
-            </motion.article>
+              <div className="donut-row"><DonutChart positif={summary?.total ? Math.round(summary.counts.positif / summary.total * 100) : 0} netral={summary?.total ? Math.round(summary.counts.netral / summary.total * 100) : 0} negatif={summary?.total ? Math.round(summary.counts.negatif / summary.total * 100) : 0} /><div className="legend"><p><i className="pos" /> Positif <strong>{summary?.total ? Math.round(summary.counts.positif / summary.total * 100) : 0}%</strong></p><p><i className="neu" /> Netral <strong>{summary?.total ? Math.round(summary.counts.netral / summary.total * 100) : 0}%</strong></p><p><i className="neg" /> Negatif <strong>{summary?.total ? Math.round(summary.counts.negatif / summary.total * 100) : 0}%</strong></p></div></div>
+            </SpotlightPanel>
 
-            <motion.article className="panel trend-panel" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .14 }}>
+            <SpotlightPanel className="trend-panel" delay={.1} transition={{ delay: .14 }}>
               <div className="panel-head"><div><div className="panel-label">TREN SENTIMEN</div><strong><CountUp value={summary?.counts.positif || 0} /> <small>positif</small></strong></div><span className="positive">Data nyata</span></div>
               <TrendChart data={summary?.trend || []} />
-            </motion.article>
+            </SpotlightPanel>
 
-            <motion.article className="panel topics-panel" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .21 }}>
+            <SpotlightPanel className="topics-panel" delay={.15} transition={{ delay: .21 }}>
               <div className="panel-head"><div className="panel-label">TOPIK UTAMA</div><button>Terpopuler <ChevronDown size={13} /></button></div>
               {summary?.topics?.length ? (
                 <div className="topic-bars">
-                  {summary.topics.slice(0, 6).map((topic) => (
-                    <div className="topic-row" key={topic.name}><span>{topic.name}</span><b>{topic.count}</b></div>
+                  {summary.topics.slice(0, 6).map((topic, topicIndex) => (
+                    <div className="topic-row" key={topic.name}><span>{topic.name}<span className="topic-meter"><motion.i initial={{ width: 0 }} animate={{ width: `${summary.topics[0]?.count ? Math.max(6, topic.count / summary.topics[0].count * 100) : 0}%` }} transition={{ duration: 0.4, delay: topicIndex * 0.04, ease: 'easeOut' }} /></span></span><b>{topic.count}</b></div>
                   ))}
                 </div>
               ) : <div className="empty-inline">Belum ada topik</div>}
-            </motion.article>
+            </SpotlightPanel>
 
-            <motion.article className="panel insight-panel" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .28 }}>
+            <SpotlightPanel className="insight-panel" delay={.2} transition={{ delay: .28 }}>
               <div className="panel-label">INSIGHT PRIORITAS</div>
               <div className="priority"><span>{summary?.insight ? `SKOR ${summary.insight.priorityScore}` : 'BELUM ADA DATA'}</span><strong>{summary?.insight?.name || 'Sinkronkan ulasan terlebih dahulu'}</strong></div>
               <p>{summary?.total ? `${summary.insight.count} ulasan • keparahan rata-rata ${summary.insight.averageSeverity}/5 • ${summary.total} ulasan dianalisis.` : 'Belum ada insight karena database masih kosong.'}</p>
               <button onClick={() => setChat(true)}>Tinjau rekomendasi <ArrowUpRight size={15} /></button>
-            </motion.article>
+            </SpotlightPanel>
           </section>
-          </>}
+          </>)}
+        </motion.div></AnimatePresence>
         </div>
       </main>
 
@@ -521,10 +574,10 @@ function Dashboard({ onBack }) {
         {chat && (
           <motion.aside className="chat-panel" initial={{ opacity: 0, y: 20, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 20, scale: .98 }}>
             <header><div className={`ai-avatar ${chatBusy ? 'thinking' : ''}`}><Bot size={17} /></div><div><strong>Orbit AI</strong><span><i /> {chatBusy ? 'Sedang berpikir' : 'Berbasis data tersimpan'}</span></div><button onClick={() => { setConversationId(null); setChatMessages([]) }} aria-label="Percakapan baru"><RefreshCw size={15} /></button><button onClick={() => setChat(false)} aria-label="Tutup chat"><X size={17} /></button></header>
-            <div className="chat-body">
+            <div className="chat-body" ref={chatBodyRef}>
               {chatOffline && <div className="offline-banner">Mode offline · jawaban menggunakan ringkasan database.</div>}
               {!chatMessages.length && <div className="message ai">Tanyakan tentang sentimen, topik keluhan, atau ulasan yang tersimpan.</div>}
-              {chatMessages.map((message, index) => <div key={`${index}-${message.role}`} className={`message ${message.role === 'assistant' ? 'ai' : 'user-message'}`}>{message.content || (chatBusy && index === chatMessages.length - 1 ? '…' : '')}</div>)}
+              {chatMessages.map((message, index) => <div key={`${index}-${message.role}`} className={`message ${message.role === 'assistant' ? 'ai' : 'user-message'}`}>{message.content || (chatBusy && index === chatMessages.length - 1 ? <span className="typing-dots" aria-label="Orbit AI sedang mengetik"><i /><i /><i /></span> : '')}</div>)}
               {chatMessages.length > 0 && <button className="copy-answer" onClick={copyText}><Copy size={13} /> {copied ? 'Tersalin' : 'Salin jawaban'}</button>}
               <div className="suggestions"><button onClick={() => sendChat('Apa ringkasan sentimen ulasan saat ini?')}>Ringkas sentimen</button><button onClick={() => sendChat('Apa topik keluhan utama?')}>Topik keluhan utama</button></div>
             </div>
@@ -534,7 +587,7 @@ function Dashboard({ onBack }) {
       </AnimatePresence>
 
       <nav className="bottom-nav">{navItems.slice(0, 3).map(({ label, icon: Icon }) => <button key={label} className={activePage === label ? 'active' : ''} onClick={() => { setActivePage(label); if (label === 'Analisis') loadReviews() }}><Icon size={18} /><span>{label}</span></button>)}</nav>
-      <AnimatePresence><CommandPalette open={palette} onClose={() => setPalette(false)} onAction={(action) => {
+      <AnimatePresence><CommandPalette key={palette ? 'palette-open' : 'palette-closed'} open={palette} navItems={navItems} onClose={() => setPalette(false)} onAction={(action) => {
         setPalette(false)
         if (action === 'chat') setChat(true)
         else if (action === 'sinkron') { setActivePage('Sumber data'); startSync() }

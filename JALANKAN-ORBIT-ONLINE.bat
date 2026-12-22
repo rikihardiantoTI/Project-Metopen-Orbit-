@@ -7,7 +7,9 @@ echo.
 if "%ORBIT_PASSWORD%"=="" set /p ORBIT_PASSWORD=Buat kata sandi Orbit untuk pengunjung:
 if "%ORBIT_PASSWORD%"=="" (echo Kata sandi tidak boleh kosong. & pause & exit /b 1)
 
-if not exist dist\index.html (echo Membangun tampilan Orbit... & call npm install & call npm run build)
+echo Membangun tampilan Orbit versi terbaru...
+if not exist node_modules call npm install
+call npm run build
 
 if not exist cloudflared.exe (
   echo Mengunduh Cloudflare Tunnel...

@@ -612,7 +612,10 @@ function renderInline(text, keyPrefix) {
 }
 
 function renderChatText(content) {
-  const lines = String(content ?? '').split('\n')
+  const normalized = String(content ?? '')
+    .replace(/\|\s*\|/g, '|\n|')
+    .replace(/([^|\n])\s*(\|[^|\n]+\|[^|\n]+\|)/g, '$1\n$2')
+  const lines = normalized.split('\n')
   const blocks = []
   let list = null
   const flush = () => { if (list) { blocks.push(list); list = null } }

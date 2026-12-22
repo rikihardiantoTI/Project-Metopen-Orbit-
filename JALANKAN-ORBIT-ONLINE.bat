@@ -17,13 +17,24 @@ if not exist cloudflared.exe (
 )
 
 REM --- AI chat Gemini gratis: minta API key sekali, simpan di .env ---
-if not exist .env (
-  echo Ambil API key gratis di https://aistudio.google.com/apikey
-  set /p GEMINI_KEY=Tempel API key Gemini di sini:
-  > .env echo GEMINI_API_KEY=!GEMINI_KEY!
-)
-findstr /b "GEMINI_API_KEY=" .env >nul && set "PAKAI_GEMINI=1"
+REM Key diminta lewat prompt tersembunyi supaya tidak ikut terlihat di screenshot.
+set "PAKAI_GEMINI="
+if exist .env findstr /b /r "GEMINI_API_KEY=." .env >nul && set "PAKAI_GEMINI=1"
 if defined PAKAI_GEMINI goto lewati_ollama
+echo Chat AI memakai Gemini API gratis. Ambil API key di https://aistudio.google.com/apikey
+echo Tempel API key-nya (tidak akan terlihat saat ditempel),
+echo atau ketik OLLAMA lalu Enter kalau mau AI lokal saja.
+powershell -NoProfile -Command "$s=Read-Host 'API key Gemini' -AsSecureString; $k=[Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)).Trim(); if ($k -ieq 'OLLAMA') { exit 2 }; if (-not $k) { exit 1 }; $lines=@(); if (Test-Path .env) { $lines=@(Get-Content .env | Where-Object { $_ -notmatch '^GEMINI_API_KEY=' }) }; $lines += ('GEMINI_API_KEY=' + $k); Set-Content -Path .env -Value $lines -Encoding ascii; exit 0"
+if errorlevel 2 goto pasang_ollama
+if errorlevel 1 (
+  echo API key kosong, Orbit tidak dinyalakan dan Ollama TIDAK dipasang otomatis.
+  echo Jalankan launcher ini lagi lalu tempel API key Gemini-nya.
+  pause
+  exit /b 1
+)
+set "PAKAI_GEMINI=1"
+goto lewati_ollama
+:pasang_ollama
 REM --- Cadangan AI lokal: pasang Ollama + model sekali ---
 REM Catatan: setelah Ollama baru terpasang, perintah "ollama" belum tentu
 REM dikenal jendela ini karena PATH lama. Karena itu pakai path lengkapnya.

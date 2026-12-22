@@ -367,7 +367,7 @@ function Dashboard({ onBack }) {
 
   const saveSettings = async () => {
     try {
-      const saved = await api.saveSettings({ ...settings, topics: settings.topics.filter(topic => topic.trim()) })
+      const saved = await api.saveSettings({ ...settings, topics: (Array.isArray(settings?.topics) ? settings.topics : []).filter(topic => String(topic).trim()) })
       setSettings(saved)
       setSettingsSaved(true)
       window.setTimeout(() => setSettingsSaved(false), 1800)
@@ -521,7 +521,7 @@ function Dashboard({ onBack }) {
 
           {activePage === 'Evaluasi model' && <section className="data-page"><div className="page-heading"><div><p>KUALITAS MODEL</p><h1>Evaluasi model</h1><span>{evaluation?.message || 'Hasil dihitung dari data berlabel tersimpan.'}</span></div></div>{evaluation?.available ? evaluation.models.map(model => <article className="panel evaluation-panel" key={model.name}><div className="panel-head"><h2>{model.name}</h2><strong>Akurasi {(model.accuracy * 100).toFixed(1)}% · Macro-F1 {(model.macroF1 * 100).toFixed(1)}%</strong></div><div className="metric-table">{model.perClass.map(row => <div key={row.label}><b>{row.label}</b><span>Presisi {(row.precision * 100).toFixed(1)}%</span><span>Recall {(row.recall * 100).toFixed(1)}%</span><span>F1 {(row.f1 * 100).toFixed(1)}%</span></div>)}</div><h3>Matriks kebingungan</h3><div className="confusion-grid"><span />{model.labels.map(label => <b key={label}>{label}</b>)}{model.confusionMatrix.map((row, i) => <div className="confusion-row" key={model.labels[i]}><b>{model.labels[i]}</b>{row.map((value, j) => <span key={j}>{value}</span>)}</div>)}</div></article>) : <article className="panel page-empty"><BarChart3 size={24} /><strong>Belum ada data evaluasi</strong><span>{evaluation?.message || 'Unggah data dengan kolom label untuk menghitung metrik.'}</span></article>}</section>}
 
-          {activePage === 'Pengaturan' && <section className="data-page"><div className="page-heading"><div><p>PREFERENSI WORKSPACE</p><h1>Pengaturan</h1></div></div><article className="panel settings-panel"><p>MODEL SENTIMEN AKTIF</p><h2>{String(modelInfo?.name || 'Belum tersedia')}</h2><span>{modelInfo?.loaded ? `${modelInfo.architectures.join(', ')} · ${modelInfo.device} · ${modelInfo.parameters?.toLocaleString('id-ID')} parameter` : modelInfo?.error || 'Status dan progres pemuatan model ditampilkan di bawah.'}</span><ModelProgress modelInfo={modelInfo} /></article><article className="panel settings-panel"><p>PROFIL & TAKSONOMI</p><label>Nama tampilan<input value={typeof settings?.displayName === 'string' ? settings.displayName : ''} onChange={event => setSettings(current => ({ ...current, displayName: event.target.value }))} /></label><label>Taksonomi keluhan (satu topik per baris; format opsional: Topik: kata kunci, kata kunci)<textarea value={(settings?.topics || []).join('\n')} onChange={event => setSettings(current => ({ ...current, topics: event.target.value.split('\n') }))} /></label><label className="checkbox-setting"><input type="checkbox" checked={Boolean(settings?.autoSync)} onChange={event => setSettings(current => ({ ...current, autoSync: event.target.checked }))} /> Aktifkan sinkron otomatis</label><label>Sinkron otomatis tiap jam<input type="number" min="1" max="168" value={settings?.scheduleHours || 24} onChange={event => setSettings(current => ({ ...current, scheduleHours: event.target.value }))} /></label><button className="secondary-btn" onClick={saveSettings}>{settingsSaved ? 'Tersimpan' : 'Simpan pengaturan'}</button></article></section>}
+          {activePage === 'Pengaturan' && <section className="data-page"><div className="page-heading"><div><p>PREFERENSI WORKSPACE</p><h1>Pengaturan</h1></div></div><article className="panel settings-panel"><p>MODEL SENTIMEN AKTIF</p><h2>{String(modelInfo?.name || 'Belum tersedia')}</h2><span>{modelInfo?.loaded ? `${(Array.isArray(modelInfo.architectures) ? modelInfo.architectures : []).join(', ')} · ${modelInfo.device} · ${modelInfo.parameters?.toLocaleString('id-ID')} parameter` : modelInfo?.error || 'Status dan progres pemuatan model ditampilkan di bawah.'}</span><ModelProgress modelInfo={modelInfo} /></article><article className="panel settings-panel"><p>PROFIL & TAKSONOMI</p><label>Nama tampilan<input value={typeof settings?.displayName === 'string' ? settings.displayName : ''} onChange={event => setSettings(current => ({ ...current, displayName: event.target.value }))} /></label><label>Taksonomi keluhan (satu topik per baris; format opsional: Topik: kata kunci, kata kunci)<textarea value={(Array.isArray(settings?.topics) ? settings.topics : []).join('\n')} onChange={event => setSettings(current => ({ ...current, topics: event.target.value.split('\n') }))} /></label><label className="checkbox-setting"><input type="checkbox" checked={Boolean(settings?.autoSync)} onChange={event => setSettings(current => ({ ...current, autoSync: event.target.checked }))} /> Aktifkan sinkron otomatis</label><label>Sinkron otomatis tiap jam<input type="number" min="1" max="168" value={settings?.scheduleHours || 24} onChange={event => setSettings(current => ({ ...current, scheduleHours: event.target.value }))} /></label><button className="secondary-btn" onClick={saveSettings}>{settingsSaved ? 'Tersimpan' : 'Simpan pengaturan'}</button></article></section>}
 
           {activePage === 'Bantuan' && <section className="data-page"><div className="page-heading"><div><p>PANDUAN ORBIT</p><h1>Bantuan</h1></div></div><article className="panel settings-panel"><h2>Mulai dari data</h2><p>Sinkronkan ulasan Play Store atau unggah CSV. Setelah analisis selesai, ringkasan, topik, dan probabilitas sentimen akan dihitung dari ulasan tersimpan.</p><p>Gunakan <kbd>Ctrl</kbd> + <kbd>K</kbd> untuk membuka navigasi cepat. Model sentimen: IndoBERT 3 kelas.</p></article></section>}
 
@@ -598,7 +598,6 @@ function Dashboard({ onBack }) {
   )
 }
 
-export default 
 function renderInline(text, keyPrefix) {
   const parts = String(text ?? '').split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|!\[[^\]]*\]\([^)]+\))/g)
   return parts.map((part, i) => {
@@ -611,11 +610,40 @@ function renderInline(text, keyPrefix) {
   })
 }
 
+function expandInlineTableLine(line) {
+  // Gemini sometimes writes a whole markdown table on one line:
+  // "teks: | A | B | | --- | --- | | 1 | 2 | Catatan..."
+  // Rebuild it as normal table lines using the separator row's column count.
+  if (!line.includes('|') || !/:?-{2,}:?/.test(line)) return [line]
+  if (/^\|?[\s:|-]+\|?$/.test(line.trim())) return [line] // pure separator row
+  const firstPipe = line.indexOf('|')
+  const prefix = line.slice(0, firstPipe).trim()
+  const segments = line.slice(firstPipe).split('|').slice(1).map((c) => c.trim())
+  const isSep = (c) => /^:?-{2,}:?$/.test(c)
+  const sepStart = segments.findIndex(isSep)
+  if (sepStart < 0) return [line]
+  let sepEnd = sepStart
+  while (sepEnd < segments.length && isSep(segments[sepEnd])) sepEnd += 1
+  const cols = sepEnd - sepStart
+  if (cols < 2) return [line]
+  const header = segments.slice(0, sepStart).filter(Boolean).slice(-cols)
+  if (header.length !== cols) return [line]
+  const body = segments.slice(sepEnd).filter(Boolean)
+  const rows = []
+  let i = 0
+  while (i + cols <= body.length) { rows.push(body.slice(i, i + cols)); i += cols }
+  const trailing = body.slice(i).join(' | ').trim()
+  const out = []
+  if (prefix) out.push(prefix)
+  out.push(`| ${header.join(' | ')} |`)
+  out.push(`| ${Array(cols).fill('---').join(' | ')} |`)
+  rows.forEach((row) => out.push(`| ${row.join(' | ')} |`))
+  if (trailing) out.push(trailing)
+  return out
+}
+
 function renderChatText(content) {
-  const normalized = String(content ?? '')
-    .replace(/\|\s*\|/g, '|\n|')
-    .replace(/([^|\n])\s*(\|[^|\n]+\|[^|\n]+\|)/g, '$1\n$2')
-  const lines = normalized.split('\n')
+  const lines = String(content ?? '').split('\n').flatMap(expandInlineTableLine)
   const blocks = []
   let list = null
   const flush = () => { if (list) { blocks.push(list); list = null } }
@@ -672,3 +700,5 @@ function App() {
     </AnimatePresence>
   )
 }
+
+export default App

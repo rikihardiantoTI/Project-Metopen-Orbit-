@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion, useSpring, useTransform } from 'framer-motion'
 import {
-  ArrowLeft, ArrowUpRight, BarChart3, Bot, ChevronDown, CircleHelp,
+  ArrowLeft, ArrowUpRight, BarChart3, Bot, Maximize2, ChevronDown, CircleHelp,
   Copy, FileUp, Filter, LayoutDashboard, Menu, RefreshCw, Search, Settings,
   Upload, X,
 } from 'lucide-react'
@@ -219,6 +219,7 @@ function Landing({ onStart }) {
 function Dashboard({ onBack }) {
   const [palette, setPalette] = useState(false)
   const [chat, setChat] = useState(false)
+  const [chatFull, setChatFull] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   const [copied, setCopied] = useState(false)
   const [today] = useState(() => new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()))
@@ -572,8 +573,8 @@ function Dashboard({ onBack }) {
 
       <AnimatePresence>
         {chat && (
-          <motion.aside className="chat-panel" initial={{ opacity: 0, y: 20, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 20, scale: .98 }}>
-            <header><div className={`ai-avatar ${chatBusy ? 'thinking' : ''}`}><Bot size={17} /></div><div><strong>Orbit AI</strong><span><i /> {chatBusy ? 'Sedang berpikir' : 'Berbasis data tersimpan'}</span></div><button onClick={() => { setConversationId(null); setChatMessages([]) }} aria-label="Percakapan baru"><RefreshCw size={15} /></button><button onClick={() => setChat(false)} aria-label="Tutup chat"><X size={17} /></button></header>
+          <motion.aside className={`chat-panel ${chatFull ? 'full' : ''}`} initial={{ opacity: 0, y: 20, scale: .98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 20, scale: .98 }}>
+            <header><div className={`ai-avatar ${chatBusy ? 'thinking' : ''}`}><Bot size={17} /></div><div><strong>Orbit AI</strong><span><i /> {chatBusy ? 'Sedang berpikir' : 'Berbasis data tersimpan'}</span></div><button onClick={() => { setConversationId(null); setChatMessages([]) }} aria-label="Percakapan baru"><RefreshCw size={15} /></button><button onClick={() => setChatFull(v => !v)} aria-label="Layar penuh chat"><Maximize2 size={15} /></button><button onClick={() => setChat(false)} aria-label="Tutup chat"><X size={17} /></button></header>
             <div className="chat-body" ref={chatBodyRef}>
               {chatOffline && <div className="offline-banner">Mode offline · jawaban menggunakan ringkasan database.</div>}
               {!chatMessages.length && <div className="message ai">Tanyakan tentang sentimen, topik keluhan, atau ulasan yang tersimpan.</div>}
@@ -599,9 +600,11 @@ function Dashboard({ onBack }) {
 }
 
 function renderInline(text, keyPrefix) {
-  const parts = String(text ?? '').split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|!\[[^\]]*\]\([^)]+\))/g)
+  const parts = String(text ?? '').split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|!\[[^\]]*\]\([^)]+\)|\[[^\]]+\]\([^)]+\))/g)
   return parts.map((part, i) => {
     const img = part.match(/^!\[([^\]]*)\]\(([^)]+)\)$/)
+    const link = !img && part.match(/^\[([^\]]+)\]\(([^)]+)\)$/)
+    if (link) return <a key={`${keyPrefix}-${i}`} href={link[2]} target="_blank" rel="noreferrer" className="chat-link">{link[1]}</a>
     if (img) return <img key={`${keyPrefix}-${i}`} src={img[2]} alt={img[1]} className="chat-img" />
     if (part.startsWith('**') && part.endsWith('**')) return <strong key={`${keyPrefix}-${i}`}>{part.slice(2, -2)}</strong>
     if (part.startsWith('*') && part.endsWith('*') && part.length > 2) return <em key={`${keyPrefix}-${i}`}>{part.slice(1, -1)}</em>

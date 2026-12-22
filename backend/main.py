@@ -849,6 +849,85 @@ def chat_stream(payload: dict, db: Session = Depends(get_db)):
     return StreamingResponse(offline_stream(), media_type="text/event-stream")
 
 
+
+def _bar_svg(title, items, colors):
+    width, row_h, pad = 640, 44, 28
+    height = pad * 2 + 34 + row_h * max(len(items), 1)
+    maximum = max([value for _, value in items] + [1])
+    rows = []
+    for i, (label, value) in enumerate(items):
+        y = pad + 34 + i * row_h
+        bar_w = int((width - pad * 2 - 150) * value / maximum)
+        color = colors[i % len(colors)]
+        rows.append(
+            f'<text x="{pad}" y="{y + 16}" fill="#e8f0e9" font-size="14" font-family="sans-serif">{label}</text>'
+            f'<rect x="{pad}" y="{y + 22}" width="{bar_w}" height="12" rx="6" fill="{color}"/>'
+            f'<text x="{pad + bar_w + 10}" y="{y + 33}" fill="#9fb3a4" font-size="13" font-family="sans-serif">{value}</text>'
+        )
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">'
+        f'<rect width="{width}" height="{height}" rx="18" fill="#101a13"/>'
+        f'<text x="{pad}" y="{pad + 6}" fill="#ffffff" font-size="17" font-weight="700" font-family="sans-serif">{title}</text>'
+        + "".join(rows) + "</svg>"
+    )
+
+
+@app.get("/api/chart/sentimen.svg")
+def chart_sentimen(db: Session = Depends(get_db)):
+    data = summary(db)
+    counts = data["counts"]
+    svg = _bar_svg("Distribusi Sentimen Ulasan",
+                   [("Positif", counts["positif"]), ("Netral", counts["netral"]), ("Negatif", counts["negatif"])],
+                   ["#7ee787", "#8b9bb4", "#ff7b72"])
+    return Response(svg, media_type="image/svg+xml")
+
+
+@app.get("/api/chart/topik.svg")
+def chart_topik(db: Session = Depends(get_db)):
+    data = summary(db)
+    items = [(topic["name"], topic["count"]) for topic in data["topics"][:8]] or [("Belum ada data", 0)]
+    svg = _bar_svg("Topik Keluhan Terbanyak", items, ["#7ee787", "#79c0ff", "#ffa657", "#d2a8ff", "#ff7b72"])
+    return Response(svg, media_type="image/svg+xml")
+
+
+@app.get("/api/report")
+def report(db: Session = Depends(get_db)):
+    data = summary(db)
+    counts, total = data["counts"], data["total"]
+    def pct(value):
+        return f"{value / total * 100:.1f}%" if total else "0%"
+    topic_rows = "".join(
+        f"<tr><td>{i + 1}</td><td>{topic['name']}</td><td>{topic['count']}</td>"
+        f"<td>{topic['averageSeverity']}</td><td>{topic['priorityScore']}</td></tr>"
+        for i, topic in enumerate(data["topics"]))
+    insight = data["insight"]
+    insight_text = (f"Prioritas utama: <strong>{insight['name']}</strong> dengan {insight['count']} ulasan "
+                    f"dan skor prioritas {insight['priorityScore']}." if insight else "Belum ada data ulasan.")
+    html = f"""<!doctype html><html lang="id"><head><meta charset="utf-8">
+<title>Laporan Analisis Sentimen Orbit</title>
+<style>body{{font-family:Georgia,serif;color:#111;max-width:820px;margin:40px auto;padding:0 24px;line-height:1.65}}
+h1{{font-size:28px;margin-bottom:4px}} .sub{{color:#555;margin-bottom:28px}}
+table{{border-collapse:collapse;width:100%;margin:14px 0 26px;font-family:sans-serif;font-size:14px}}
+th,td{{border:1px solid #ccc;padding:9px 12px;text-align:left}} th{{background:#f2f5f2}}
+img{{width:100%;margin:10px 0 22px}} @media print{{button{{display:none}}}}</style></head><body>
+<h1>Laporan Analisis Sentimen Ulasan</h1>
+<p class="sub">Dihasilkan Orbit AI · model IndoBERT · {datetime.now().strftime('%d %B %Y')}</p>
+<button onclick="window.print()">Cetak / Simpan sebagai PDF</button>
+<h2>Ringkasan</h2>
+<p>Total {total} ulasan dianalisis: {counts['positif']} positif ({pct(counts['positif'])}),
+{counts['netral']} netral ({pct(counts['netral'])}), {counts['negatif']} negatif ({pct(counts['negatif'])}).
+{insight_text}</p>
+<img src="/api/chart/sentimen.svg" alt="Grafik sentimen">
+<h2>Topik Keluhan</h2>
+<table><tr><th>No</th><th>Topik</th><th>Ulasan</th><th>Rata-rata Keparahan</th><th>Skor Prioritas</th></tr>{topic_rows}</table>
+<img src="/api/chart/topik.svg" alt="Grafik topik">
+<h2>Rekomendasi</h2>
+<p>Validasi penyebab utama pada ulasan representatif, atur perbaikan teknis berdasarkan skor prioritas
+tertinggi, lalu ukur perubahan sentimen setelah rilis berikutnya.</p>
+</body></html>"""
+    return Response(html, media_type="text/html")
+
+
 @app.get("/api/chat/conversations")
 def conversations(db: Session = Depends(get_db)):
     rows = db.query(Conversation).order_by(Conversation.created_at.desc()).limit(50).all()

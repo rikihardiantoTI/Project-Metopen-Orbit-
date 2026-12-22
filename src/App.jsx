@@ -579,7 +579,7 @@ function Dashboard({ onBack }) {
               {!chatMessages.length && <div className="message ai">Tanyakan tentang sentimen, topik keluhan, atau ulasan yang tersimpan.</div>}
               {chatMessages.map((message, index) => <div key={`${index}-${message.role}`} className={`message ${message.role === 'assistant' ? 'ai' : 'user-message'}`}>{message.role === 'assistant' && message.content ? renderChatText(message.content) : message.content || (chatBusy && index === chatMessages.length - 1 ? <span className="typing-dots" aria-label="Orbit AI sedang mengetik"><i /><i /><i /></span> : '')}</div>)}
               {chatMessages.length > 0 && <button className="copy-answer" onClick={copyText}><Copy size={13} /> {copied ? 'Tersalin' : 'Salin jawaban'}</button>}
-              <div className="suggestions"><button onClick={() => sendChat('Apa ringkasan sentimen ulasan saat ini?')}>Ringkas sentimen</button><button onClick={() => sendChat('Apa topik keluhan utama?')}>Topik keluhan utama</button></div>
+              <div className="suggestions"><button onClick={() => sendChat('Apa ringkasan sentimen ulasan saat ini?')}>Ringkas sentimen</button><button onClick={() => sendChat('Apa topik keluhan utama?')}>Topik keluhan utama</button><button onClick={() => sendChat('Tampilkan grafik sentimen dan topik keluhan dalam bentuk tabel')}>Grafik &amp; tabel</button><button onClick={() => window.open('/api/report', '_blank')}>Unduh Laporan</button></div>
             </div>
             <form className="chat-input" onSubmit={event => { event.preventDefault(); sendChat() }}><input value={chatText} onChange={event => setChatText(event.target.value)} placeholder="Tanyakan sesuatu…" /><button disabled={chatBusy || !chatText.trim()} aria-label="Kirim pertanyaan"><ArrowUpRight size={16} /></button></form>
           </motion.aside>
@@ -600,8 +600,10 @@ function Dashboard({ onBack }) {
 
 export default 
 function renderInline(text, keyPrefix) {
-  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)/g)
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|!\[[^\]]*\]\([^)]+\))/g)
   return parts.map((part, i) => {
+    const img = part.match(/^!\[([^\]]*)\]\(([^)]+)\)$/)
+    if (img) return <img key={`${keyPrefix}-${i}`} src={img[2]} alt={img[1]} className="chat-img" />
     if (part.startsWith('**') && part.endsWith('**')) return <strong key={`${keyPrefix}-${i}`}>{part.slice(2, -2)}</strong>
     if (part.startsWith('*') && part.endsWith('*') && part.length > 2) return <em key={`${keyPrefix}-${i}`}>{part.slice(1, -1)}</em>
     if (part.startsWith('`') && part.endsWith('`')) return <code key={`${keyPrefix}-${i}`}>{part.slice(1, -1)}</code>
@@ -617,6 +619,12 @@ function renderChatText(content) {
   lines.forEach((raw, i) => {
     const line = raw.trim()
     if (!line) { flush(); return }
+    if (line.startsWith('|') && line.endsWith('|')) {
+      const cells = line.slice(1, -1).split('|').map((c) => c.trim())
+      if (cells.every((c) => /^:?-{2,}:?$/.test(c))) return
+      if (!list || list.type !== 'table') { flush(); list = { type: 'table', rows: [] } }
+      list.rows.push(cells); return
+    }
     const heading = line.match(/^#{1,4}\s+(.*)/)
     const numbered = line.match(/^(\d+)[.)]\s+(.*)/)
     const bullet = line.match(/^[-*•]\s+(.*)/)
@@ -632,9 +640,21 @@ function renderChatText(content) {
     flush(); blocks.push(<p key={i}>{renderInline(line, i)}</p>)
   })
   flush()
-  return blocks.map((block, i) => block && block.type && block.items
-    ? (block.type === 'ol' ? <ol key={`list-${i}`}>{block.items}</ol> : <ul key={`list-${i}`}>{block.items}</ul>)
-    : block)
+  return blocks.map((block, i) => {
+    if (block && block.type === 'table') {
+      const [head, ...rows] = block.rows
+      return (
+        <div key={`table-${i}`} className="chat-table-wrap"><table className="chat-table">
+          <thead><tr>{head.map((c, j) => <th key={j}>{renderInline(c, `${i}-${j}`)}</th>)}</tr></thead>
+          <tbody>{rows.map((row, r) => <tr key={r}>{row.map((c, j) => <td key={j}>{renderInline(c, `${i}-${r}-${j}`)}</td>)}</tr>)}</tbody>
+        </table></div>
+      )
+    }
+    if (block && block.type && block.items) {
+      return block.type === 'ol' ? <ol key={`list-${i}`}>{block.items}</ol> : <ul key={`list-${i}`}>{block.items}</ul>
+    }
+    return block
+  })
 }
 
 function App() {

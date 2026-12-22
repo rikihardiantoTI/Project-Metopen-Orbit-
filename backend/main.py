@@ -950,4 +950,4 @@ if (_DIST / "index.html").is_file():
         candidate = _DIST / full_path
         if full_path and candidate.is_file():
             return FileResponse(candidate)
-        return FileResponse(_DIST / "index.html")
+        return FileResponse(_DIST / "index.html", headers={"Cache-Control": "no-store"})

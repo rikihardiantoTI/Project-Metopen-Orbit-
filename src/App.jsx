@@ -600,7 +600,7 @@ function Dashboard({ onBack }) {
 
 export default 
 function renderInline(text, keyPrefix) {
-  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|!\[[^\]]*\]\([^)]+\))/g)
+  const parts = String(text ?? '').split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|!\[[^\]]*\]\([^)]+\))/g)
   return parts.map((part, i) => {
     const img = part.match(/^!\[([^\]]*)\]\(([^)]+)\)$/)
     if (img) return <img key={`${keyPrefix}-${i}`} src={img[2]} alt={img[1]} className="chat-img" />
@@ -612,7 +612,7 @@ function renderInline(text, keyPrefix) {
 }
 
 function renderChatText(content) {
-  const lines = String(content).split('\n')
+  const lines = String(content ?? '').split('\n')
   const blocks = []
   let list = null
   const flush = () => { if (list) { blocks.push(list); list = null } }

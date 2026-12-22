@@ -717,6 +717,55 @@ def chat_stream(payload: dict, db: Session = Depends(get_db)):
             return StreamingResponse(ollama_stream(), media_type="text/event-stream")
         except Exception as exc:
             context += f"\nLLM gagal: {exc}"
+    elif provider == "gemini" and os.getenv("GEMINI_API_KEY"):
+        try:
+            import httpx
+            gemini_model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+            messages = [{"role": "system", "content": system_prompt}, *history[:-1],
+                        {"role": "user", "content": user_prompt}]
+
+            def gemini_stream():
+                answer = []
+                db_stream = SessionLocal()
+                try:
+                    with httpx.Client(trust_env=False) as client, client.stream(
+                        "POST",
+                        "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+                        headers={"Authorization": "Bearer " + os.getenv("GEMINI_API_KEY")},
+                        json={"model": gemini_model, "messages": messages, "stream": True},
+                        timeout=httpx.Timeout(15.0, read=120.0),
+                    ) as response:
+                        if response.status_code != 200:
+                            detail = response.read().decode(errors="ignore")[:300]
+                            raise RuntimeError(f"Gemini HTTP {response.status_code}: {detail}")
+                        for line in response.iter_lines():
+                            if not line.startswith("data:"):
+                                continue
+                            data = line[5:].strip()
+                            if data == "[DONE]":
+                                break
+                            event = json.loads(data)
+                            choices = event.get("choices") or []
+                            text = (choices[0].get("delta") or {}).get("content", "") if choices else ""
+                            if text:
+                                answer.append(text)
+                                yield f"data: {json.dumps({'text': text})}\n\n"
+                    if not answer:
+                        raise RuntimeError("Gemini mengembalikan jawaban kosong.")
+                    db_stream.add(Message(conversation_id=conversation_id, role="assistant", content="".join(answer)))
+                    db_stream.commit()
+                    yield f"data: {json.dumps({'conversation_id': conversation_id})}\n\n"
+                    yield "data: {\"done\": true}\n\n"
+                except Exception as exc:
+                    yield f"data: {json.dumps({'text': f'Gemini belum bisa menjawab ({exc}). Periksa API key dan kuota di AI Studio.'})}\n\n"
+                    yield f"data: {json.dumps({'conversation_id': conversation_id})}\n\n"
+                    yield "data: {\"done\": true}\n\n"
+                finally:
+                    db_stream.close()
+
+            return StreamingResponse(gemini_stream(), media_type="text/event-stream")
+        except Exception as exc:
+            context += f"\nLLM gagal: {exc}"
     elif provider == "openai" and os.getenv("OPENAI_API_KEY"):
         try:
             from openai import OpenAI

@@ -760,6 +760,16 @@ def chat_stream(payload: dict, db: Session = Depends(get_db)):
                                 yield f"data: {json.dumps({'text': text})}\n\n"
                     if not answer:
                         raise RuntimeError("Gemini mengembalikan jawaban kosong.")
+                    joined = "".join(answer)
+                    lowered = question.lower()
+                    extras = ""
+                    if any(word in lowered for word in ("pdf", "laporan", "download", "unduh")) and "/api/report" not in joined:
+                        extras += "\n\n[Unduh Laporan PDF](/api/report)"
+                    if any(word in lowered for word in ("grafik", "gambar", "chart")) and "/api/chart/" not in joined:
+                        extras += "\n\n![Grafik sentimen](/api/chart/sentimen.svg)\n\n![Grafik topik](/api/chart/topik.svg)"
+                    if extras:
+                        answer.append(extras)
+                        yield f"data: {json.dumps({'text': extras})}\n\n"
                     db_stream.add(Message(conversation_id=conversation_id, role="assistant", content="".join(answer)))
                     db_stream.commit()
                     yield f"data: {json.dumps({'conversation_id': conversation_id})}\n\n"

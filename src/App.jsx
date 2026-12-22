@@ -18,6 +18,7 @@ const navItems = [
   { label: 'Analisis', icon: BarChart3 },
   { label: 'Sumber data', icon: Upload },
   { label: 'Evaluasi model', icon: Filter },
+  { label: 'Orbit AI', icon: Bot },
   { label: 'Pengaturan', icon: Settings },
   { label: 'Bantuan', icon: CircleHelp },
 ]
@@ -524,6 +525,18 @@ function Dashboard({ onBack }) {
 
           {activePage === 'Pengaturan' && <section className="data-page"><div className="page-heading"><div><p>PREFERENSI WORKSPACE</p><h1>Pengaturan</h1></div></div><article className="panel settings-panel"><p>MODEL SENTIMEN AKTIF</p><h2>{String(modelInfo?.name || 'Belum tersedia')}</h2><span>{modelInfo?.loaded ? `${(Array.isArray(modelInfo.architectures) ? modelInfo.architectures : []).join(', ')} · ${modelInfo.device} · ${modelInfo.parameters?.toLocaleString('id-ID')} parameter` : modelInfo?.error || 'Status dan progres pemuatan model ditampilkan di bawah.'}</span><ModelProgress modelInfo={modelInfo} /></article><article className="panel settings-panel"><p>PROFIL & TAKSONOMI</p><label>Nama tampilan<input value={typeof settings?.displayName === 'string' ? settings.displayName : ''} onChange={event => setSettings(current => ({ ...current, displayName: event.target.value }))} /></label><label>Taksonomi keluhan (satu topik per baris; format opsional: Topik: kata kunci, kata kunci)<textarea value={(Array.isArray(settings?.topics) ? settings.topics : []).join('\n')} onChange={event => setSettings(current => ({ ...current, topics: event.target.value.split('\n') }))} /></label><label className="checkbox-setting"><input type="checkbox" checked={Boolean(settings?.autoSync)} onChange={event => setSettings(current => ({ ...current, autoSync: event.target.checked }))} /> Aktifkan sinkron otomatis</label><label>Sinkron otomatis tiap jam<input type="number" min="1" max="168" value={settings?.scheduleHours || 24} onChange={event => setSettings(current => ({ ...current, scheduleHours: event.target.value }))} /></label><button className="secondary-btn" onClick={saveSettings}>{settingsSaved ? 'Tersimpan' : 'Simpan pengaturan'}</button></article></section>}
 
+          {activePage === 'Orbit AI' && <section className="ai-page">
+            <div className="page-heading"><div><p>ASISTEN ANALISIS</p><h1>Orbit AI</h1></div></div>
+            <div className="ai-page-panel">
+              <div className="chat-body ai-page-body" ref={chatBodyRef}>
+                {chatOffline && <div className="offline-banner">Mode offline · jawaban menggunakan ringkasan database.</div>}
+                {!chatMessages.length && <div className="message ai">Halo, aku Orbit AI. Tanyakan apa pun tentang sentimen, topik keluhan, dan ulasan tersimpan — atau minta tabel, grafik, dan laporan PDF, langsung kubuatkan di sini.</div>}
+                {chatMessages.map((message, index) => <div key={`page-${index}-${message.role}`} className={`message ${message.role === 'assistant' ? 'ai' : 'user-message'}`}>{message.role === 'assistant' && message.content ? renderChatText(message.content) : message.content || (chatBusy && index === chatMessages.length - 1 ? <span className="typing-dots" aria-label="Orbit AI sedang mengetik"><i /><i /><i /></span> : '')}</div>)}
+                <div className="suggestions"><button onClick={() => sendChat('Apa ringkasan sentimen ulasan saat ini?')}>Ringkas sentimen</button><button onClick={() => sendChat('Tampilkan grafik sentimen dan topik keluhan dalam bentuk tabel')}>Grafik &amp; tabel</button><button onClick={() => sendChat('Buatkan laporan PDF lengkapnya')}>Laporan PDF</button><button onClick={() => window.open('/api/report', '_blank')}>Unduh Laporan</button></div>
+              </div>
+              <form className="chat-input ai-page-input" onSubmit={event => { event.preventDefault(); sendChat() }}><input value={chatText} onChange={event => setChatText(event.target.value)} placeholder="Tanyakan apa pun ke Orbit AI…" /><button disabled={chatBusy || !chatText.trim()} aria-label="Kirim pertanyaan"><ArrowUpRight size={16} /></button></form>
+            </div>
+          </section>}
           {activePage === 'Bantuan' && <section className="data-page"><div className="page-heading"><div><p>PANDUAN ORBIT</p><h1>Bantuan</h1></div></div><article className="panel settings-panel"><h2>Mulai dari data</h2><p>Sinkronkan ulasan Play Store atau unggah CSV. Setelah analisis selesai, ringkasan, topik, dan probabilitas sentimen akan dihitung dari ulasan tersimpan.</p><p>Gunakan <kbd>Ctrl</kbd> + <kbd>K</kbd> untuk membuka navigasi cepat. Model sentimen: IndoBERT 3 kelas.</p></article></section>}
 
           {activePage === 'Ringkasan' && (loading ? <DashboardSkeleton /> : <>

@@ -577,7 +577,7 @@ function Dashboard({ onBack }) {
             <div className="chat-body" ref={chatBodyRef}>
               {chatOffline && <div className="offline-banner">Mode offline · jawaban menggunakan ringkasan database.</div>}
               {!chatMessages.length && <div className="message ai">Tanyakan tentang sentimen, topik keluhan, atau ulasan yang tersimpan.</div>}
-              {chatMessages.map((message, index) => <div key={`${index}-${message.role}`} className={`message ${message.role === 'assistant' ? 'ai' : 'user-message'}`}>{message.content || (chatBusy && index === chatMessages.length - 1 ? <span className="typing-dots" aria-label="Orbit AI sedang mengetik"><i /><i /><i /></span> : '')}</div>)}
+              {chatMessages.map((message, index) => <div key={`${index}-${message.role}`} className={`message ${message.role === 'assistant' ? 'ai' : 'user-message'}`}>{message.role === 'assistant' && message.content ? renderChatText(message.content) : message.content || (chatBusy && index === chatMessages.length - 1 ? <span className="typing-dots" aria-label="Orbit AI sedang mengetik"><i /><i /><i /></span> : '')}</div>)}
               {chatMessages.length > 0 && <button className="copy-answer" onClick={copyText}><Copy size={13} /> {copied ? 'Tersalin' : 'Salin jawaban'}</button>}
               <div className="suggestions"><button onClick={() => sendChat('Apa ringkasan sentimen ulasan saat ini?')}>Ringkas sentimen</button><button onClick={() => sendChat('Apa topik keluhan utama?')}>Topik keluhan utama</button></div>
             </div>
@@ -598,7 +598,46 @@ function Dashboard({ onBack }) {
   )
 }
 
-export default function App() {
+export default 
+function renderInline(text, keyPrefix) {
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`)/g)
+  return parts.map((part, i) => {
+    if (part.startsWith('**') && part.endsWith('**')) return <strong key={`${keyPrefix}-${i}`}>{part.slice(2, -2)}</strong>
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) return <em key={`${keyPrefix}-${i}`}>{part.slice(1, -1)}</em>
+    if (part.startsWith('`') && part.endsWith('`')) return <code key={`${keyPrefix}-${i}`}>{part.slice(1, -1)}</code>
+    return part
+  })
+}
+
+function renderChatText(content) {
+  const lines = String(content).split('\n')
+  const blocks = []
+  let list = null
+  const flush = () => { if (list) { blocks.push(list); list = null } }
+  lines.forEach((raw, i) => {
+    const line = raw.trim()
+    if (!line) { flush(); return }
+    const heading = line.match(/^#{1,4}\s+(.*)/)
+    const numbered = line.match(/^(\d+)[.)]\s+(.*)/)
+    const bullet = line.match(/^[-*•]\s+(.*)/)
+    if (heading) { flush(); blocks.push(<h4 key={i}>{renderInline(heading[1], i)}</h4>); return }
+    if (numbered) {
+      if (!list || list.type !== 'ol') { flush(); list = { type: 'ol', items: [] } }
+      list.items.push(<li key={i}>{renderInline(numbered[2], i)}</li>); return
+    }
+    if (bullet) {
+      if (!list || list.type !== 'ul') { flush(); list = { type: 'ul', items: [] } }
+      list.items.push(<li key={i}>{renderInline(bullet[1], i)}</li>); return
+    }
+    flush(); blocks.push(<p key={i}>{renderInline(line, i)}</p>)
+  })
+  flush()
+  return blocks.map((block, i) => block && block.type && block.items
+    ? (block.type === 'ol' ? <ol key={`list-${i}`}>{block.items}</ol> : <ul key={`list-${i}`}>{block.items}</ul>)
+    : block)
+}
+
+function App() {
   const [started, setStarted] = useState(false)
   return (
     <AnimatePresence mode="wait">

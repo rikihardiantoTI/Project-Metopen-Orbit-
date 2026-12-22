@@ -650,6 +650,8 @@ def chat_stream(payload: dict, db: Session = Depends(get_db)):
     user_prompt = f"Konteks data Orbit saat ini:\n{context}\n\nPertanyaan pengguna: {question}"
 
     provider = os.getenv("LLM_PROVIDER", "").lower()
+    if not provider and os.getenv("GEMINI_API_KEY"):
+        provider = "gemini"
     if not provider:
         # Tanpa konfigurasi: pakai Ollama lokal bila sedang berjalan, supaya
         # chat benar-benar AI tanpa API key dan tanpa biaya.
@@ -678,7 +680,14 @@ def chat_stream(payload: dict, db: Session = Depends(get_db)):
                     with httpx.Client(trust_env=False) as client, client.stream(
                         "POST",
                         ollama_host + "/api/chat",
-                        json={"model": ollama_model, "messages": messages, "stream": True, "think": False},
+                        json={
+                            "model": ollama_model,
+                            "messages": messages,
+                            "stream": True,
+                            "think": False,
+                            "keep_alive": "30m",
+                            "options": {"num_ctx": 4096, "num_predict": 700},
+                        },
                         timeout=httpx.Timeout(10.0, read=180.0),
                     ) as response:
                         response.raise_for_status()
